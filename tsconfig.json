@@ -1,0 +1,12 @@
+{
+  "extends": "@timobechtel/style/tsconfig/core.json",
+  "include": ["*.ts"],
+  "exclude": ["node_modules"],
+  "compilerOptions": {
+    "types": ["node"],
+    "target": "ES2023",
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "tsBuildInfoFile": "node_modules/.cache/pi-burst.tsbuildinfo"
+  }
+}

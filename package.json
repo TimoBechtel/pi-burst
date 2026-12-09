@@ -1,0 +1,52 @@
+{
+  "name": "pi-burst",
+  "version": "0.1.0",
+  "description": "A per-chat speed picker for Pi with a timed boost after each user message.",
+  "keywords": [
+    "pi-extension",
+    "pi-package"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TimoBechtel/pi-burst.git"
+  },
+  "files": [
+    "index.ts",
+    "speed.ts",
+    "speed-picker.png"
+  ],
+  "type": "module",
+  "scripts": {
+    "test": "bun test",
+    "lint": "oxlint --type-check",
+    "lint:fix": "oxlint --fix --type-check",
+    "format": "oxfmt --write .",
+    "format:check": "oxfmt --check .",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "1.7.0",
+    "@timobechtel/style": "^2.7.0",
+    "@types/node": "^26.6.11",
+    "oxfmt": "^0.82.0",
+    "oxlint": "^1.97.0",
+    "oxlint-tsgolint": "^7.0.2009",
+    "semantic-release": "^25.0.9",
+    "typescript": "^7.0.2"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": ">=1.7.0 <2"
+  },
+  "release": {
+    "branches": [
+      "main"
+    ]
+  },
+  "pi": {
+    "image": "speed-picker.png",
+    "extensions": [
+      "./index.ts"
+    ]
+  }
+}
