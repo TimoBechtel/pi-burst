@@ -1,7 +1,7 @@
 {
   "name": "pi-burst",
   "version": "0.1.0",
-  "description": "A per-chat speed picker for Pi with a timed boost after each user message.",
+  "description": "A per-chat speed picker for Pi and Oh My Pi with a timed boost after each user message.",
   "keywords": [
     "pi-extension",
     "pi-package"
@@ -13,6 +13,8 @@
   },
   "files": [
     "index.ts",
+    "omp.ts",
+    "burst.ts",
     "speed.ts",
     "speed-picker.png"
   ],
@@ -27,6 +29,7 @@
   },
   "devDependencies": {
     "@earendil-works/pi-coding-agent": "1.7.0",
+    "@oh-my-pi/pi-coding-agent": "19.4.9",
     "@timobechtel/style": "^2.7.0",
     "@types/node": "^26.6.11",
     "oxfmt": "^0.82.0",
@@ -36,12 +39,50 @@
     "typescript": "^7.0.2"
   },
   "peerDependencies": {
-    "@earendil-works/pi-coding-agent": ">=1.7.0 <2"
+    "@earendil-works/pi-coding-agent": ">=1.7.0 <2",
+    "@oh-my-pi/pi-coding-agent": "^19.4.9"
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    },
+    "@oh-my-pi/pi-coding-agent": {
+      "optional": true
+    }
   },
   "release": {
     "branches": [
       "main"
     ]
+  },
+  "omp": {
+    "extensions": [
+      "./omp.ts"
+    ],
+    "settings": {
+      "mode": {
+        "type": "enum",
+        "values": [
+          "auto",
+          "off"
+        ],
+        "default": "auto"
+      },
+      "autoTier": {
+        "type": "enum",
+        "values": [
+          "fast",
+          "ultrafast"
+        ],
+        "default": "fast"
+      },
+      "autoSeconds": {
+        "type": "number",
+        "min": 1,
+        "step": 1,
+        "default": 60
+      }
+    }
   },
   "pi": {
     "image": "speed-picker.png",

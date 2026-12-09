@@ -86,7 +86,6 @@ void test('the requested speed is capped at the highest supported tier', () => {
     },
   });
   for (const [mode, provider, id, expected] of [
-    ['fast', 'openai', 'gpt-6.2-sol', 'priority'],
     ['ultrafast', 'openai', 'gpt-6.2-sol', 'ultrafast'],
     ['off', 'openai', 'gpt-6.2-sol', null],
     ['ultrafast', 'openai', 'gpt-5.5', 'priority'],

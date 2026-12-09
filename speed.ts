@@ -1,11 +1,12 @@
+export const allModes = ['auto', 'off', 'fast', 'ultrafast'] as const;
+export type Mode = (typeof allModes)[number];
+
 export const modeLabels = {
   auto: 'Auto',
   off: 'Off',
   fast: 'Fast',
   ultrafast: 'Ultrafast',
-} as const;
-
-export type Mode = keyof typeof modeLabels;
+} as const satisfies Record<Mode, string>;
 
 export interface Settings {
   mode: Mode;
@@ -21,11 +22,17 @@ export const defaults: Settings = {
   models: new Map(),
 };
 
-export function isMode(value: unknown): value is Mode {
-  return typeof value === 'string' && Object.hasOwn(modeLabels, value);
+export function isMode(
+  value: unknown,
+  modes: readonly Mode[] = allModes,
+): value is Mode {
+  return modes.some((mode) => mode === value);
 }
 
-export function readSettings(value: unknown): Settings {
+export function readSettings(
+  value: unknown,
+  modes: readonly Mode[] = allModes,
+): Settings {
   if (value === undefined) return defaults;
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error('Expected an object for pi-burst.');
@@ -34,8 +41,8 @@ export function readSettings(value: unknown): Settings {
   const autoTier = 'autoTier' in value ? value.autoTier : defaults.autoTier;
   const autoSeconds =
     'autoSeconds' in value ? value.autoSeconds : defaults.autoSeconds;
-  if (!isMode(mode)) {
-    throw new Error('mode must be auto, off, fast, or ultrafast.');
+  if (!isMode(mode, modes)) {
+    throw new Error(`mode must be one of: ${modes.join(', ')}.`);
   }
   if (autoTier !== 'fast' && autoTier !== 'ultrafast') {
     throw new Error('autoTier must be fast or ultrafast.');
