@@ -1,6 +1,6 @@
 # pi-burst
 
-A speed picker for Pi and Oh My Pi. By default, **Auto** uses Fast for requests started in the first 60 seconds after each message you send. Tool calls don't restart the timer.
+A speed picker for Pi and Oh My Pi with auto burst mode that uses fast/ultrafast for the first 60s after any user message.
 
 ## Get started
 
@@ -9,11 +9,11 @@ A speed picker for Pi and Oh My Pi. By default, **Auto** uses Fast for requests 
 | Pi                          | `pi install npm:pi-burst`     |
 | Oh My Pi (pi-burst > 1.0.0) | `omp plugin install pi-burst` |
 
-In Pi, `/speed` opens the full picker: **Auto**, **Off**, **Fast**, or **Ultrafast**. In Oh My Pi, `/burst` switches automatic boosts between **Auto** and **Off**; use the native `/fast` and `/ultrafast` commands for manual speed. **Ctrl+Alt+S** opens the picker in either host.
+In Pi, `/speed` opens the full picker. In Oh My Pi, `/burst` switches automatic boosts. **Ctrl+Alt+S** opens the picker in either host.
 
 ![Speed picker with Auto selected in Pi](speed-picker.png)
 
-A ⚡︎ in the footer means Auto is boosting. On Fast-only models, Ultrafast uses Fast. In Oh My Pi, a native tier takes precedence; **Off** disables only automatic boosts.
+On Fast-only models, Ultrafast falls back to Fast.
 
 ## Change the defaults
 
@@ -29,8 +29,8 @@ A ⚡︎ in the footer means Auto is boosting. On Fast-only models, Ultrafast us
 }
 ```
 
-`mode`: `auto` or `off` (Pi also accepts `fast` and `ultrafast`). `autoTier`: `fast` or `ultrafast`. `autoSeconds`: a positive whole number.
+`mode`: `auto` or `off` (Pi also accepts `fast` and `ultrafast`). `autoTier`: `fast` or `ultrafast`.
 
-To cap or add a model, set `"models": { "openai/my-model": "fast" }` under `pi-burst`. Use an exact `openai` or `openai-codex` model ID and a limit of `fast`, `ultrafast`, or `off`.
+To cap or add a model, set `"models": { "openai/my-model": "fast" }` under `pi-burst`. Use an exact `openai` or `openai-codex` model ID and either `fast`, `ultrafast`, or `off`.
 
 **Oh My Pi:** Use `omp plugin config set pi-burst autoSeconds 30` to change the window. For project defaults, put the same `pi-burst` object under `settings` in `.omp/plugin-overrides.json`.
