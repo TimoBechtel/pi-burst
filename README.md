@@ -14,7 +14,7 @@ That way, quick back-and-forth chats stay snappy without burning credits on long
 pi install npm:pi-burst
 ```
 
-**Oh My Pi** _(requires `pi-burst` > 1.0.0)_
+**Oh My Pi**
 
 ```sh
 omp plugin install pi-burst
