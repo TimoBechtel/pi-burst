@@ -15,7 +15,7 @@ import { initializeExtensions } from '@oh-my-pi/pi-coding-agent/modes/runtime-in
 
 import burst from './omp.ts';
 
-void test('OMP boosts an eligible request but leaves retries and native tier choices alone', async (t) => {
+void test('OMP bursts raise Standard or Fast without changing native speed or boosting retries', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'omp-burst-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   await mkdir(join(dir, '.omp'));
@@ -23,12 +23,7 @@ void test('OMP boosts an eligible request but leaves retries and native tier cho
     join(dir, '.omp/plugin-overrides.json'),
     JSON.stringify({
       settings: {
-        'pi-burst': {
-          mode: 'auto',
-          autoSeconds: 60,
-          autoTier: 'ultrafast',
-          models: {},
-        },
+        'pi-burst': { burst: 'ultrafast' },
       },
     }),
   );
@@ -65,16 +60,27 @@ void test('OMP boosts an eligible request but leaves retries and native tier cho
     type: 'message_start',
     message: { role: 'user', content: 'Hello', timestamp: 0 },
   });
-  assert.deepEqual(await runner.emitBeforeProviderRequest(request), {
-    ...request,
-    service_tier: 'ultrafast',
-  });
-  // Same turn, rebuilt at standard speed. No native tier is set to mask a reboost.
+  const boosted = { ...request, service_tier: 'ultrafast' };
+  assert.deepEqual(await runner.emitBeforeProviderRequest(request), boosted);
+  // A retry can rebuild the payload at standard speed within the same turn.
   assert.deepEqual(await runner.emitBeforeProviderRequest(request), request);
 
   session.setServiceTierFamily('openai', 'flex');
   await runner.emit({ type: 'turn_start', turnIndex: 1, timestamp: 1 });
   assert.deepEqual(await runner.emitBeforeProviderRequest(request), request);
+
+  session.setModelSpeed('fast');
+  // OMP can omit Fast for a credential that does not offer it.
+  await runner.emit({ type: 'turn_start', turnIndex: 2, timestamp: 2 });
+  assert.deepEqual(await runner.emitBeforeProviderRequest(request), request);
+
+  const fast = { ...request, service_tier: 'priority' };
+  await runner.emit({ type: 'turn_start', turnIndex: 3, timestamp: 3 });
+  assert.deepEqual(await runner.emitBeforeProviderRequest(fast), boosted);
+  assert.equal(session.serviceTierByFamily.openai, 'priority');
+
   await runner.emit({ type: 'agent_end', messages: [] });
-  assert.equal(session.serviceTierByFamily.openai, 'flex');
+  await runner.emit({ type: 'turn_start', turnIndex: 4, timestamp: 4 });
+  assert.deepEqual(await runner.emitBeforeProviderRequest(fast), fast);
+  assert.equal(session.serviceTierByFamily.openai, 'priority');
 });

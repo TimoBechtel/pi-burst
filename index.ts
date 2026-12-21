@@ -1,12 +1,9 @@
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 
-import { extensionKey, registerBurst } from './burst.ts';
+import { extensionKey, BurstChat } from './burst.ts';
 
 export default function burst(pi: ExtensionAPI) {
-  const chat = registerBurst(pi, {
-    command: 'speed',
-    description: 'Choose the speed for this chat',
-  });
+  const chat = new BurstChat(pi, { host: 'pi' });
   pi.on('session_start', (_event, ctx) => {
     const effective = pi.getSettings();
     chat.configure(

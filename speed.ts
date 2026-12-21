@@ -1,101 +1,87 @@
-export const allModes = ['auto', 'off', 'fast', 'ultrafast'] as const;
-export type Mode = (typeof allModes)[number];
+export const choices = {
+  speed: ['standard', 'fast', 'ultrafast'],
+  burst: ['off', 'fast', 'ultrafast'],
+} as const;
+type Burst = (typeof choices.burst)[number];
+export type Policy = { speed: (typeof choices.speed)[number]; burst: Burst };
 
-export const modeLabels = {
-  auto: 'Auto',
-  off: 'Off',
-  fast: 'Fast',
-  ultrafast: 'Ultrafast',
-} as const satisfies Record<Mode, string>;
-
-export interface Settings {
-  mode: Mode;
-  autoTier: 'fast' | 'ultrafast';
-  autoSeconds: number;
-  models: ReadonlyMap<string, Exclude<Mode, 'auto'>>;
+interface Settings extends Policy {
+  burstSeconds: number;
+  models: ReadonlyMap<string, Burst>;
 }
 
 export const defaults: Settings = {
-  mode: 'auto',
-  autoTier: 'fast',
-  autoSeconds: 60,
+  speed: 'standard',
+  burst: 'fast',
+  burstSeconds: 60,
   models: new Map(),
 };
 
-export function isMode(
+export function isChoice<T extends string>(
   value: unknown,
-  modes: readonly Mode[] = allModes,
-): value is Mode {
-  return modes.some((mode) => mode === value);
+  options: readonly T[],
+): value is T {
+  return options.some((option) => option === value);
 }
 
-export function readSettings(
-  value: unknown,
-  modes: readonly Mode[] = allModes,
-): Settings {
+export function readSettings(value: unknown): Settings {
   if (value === undefined) return defaults;
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error('Expected an object for pi-burst.');
   }
-  const mode = 'mode' in value ? value.mode : defaults.mode;
-  const autoTier = 'autoTier' in value ? value.autoTier : defaults.autoTier;
-  const autoSeconds =
-    'autoSeconds' in value ? value.autoSeconds : defaults.autoSeconds;
-  if (!isMode(mode, modes)) {
-    throw new Error(`mode must be one of: ${modes.join(', ')}.`);
+  const speed = 'speed' in value ? value.speed : defaults.speed;
+  const burst = 'burst' in value ? value.burst : defaults.burst;
+  if (!isChoice(speed, choices.speed)) {
+    throw new Error('speed must be standard, fast, or ultrafast.');
   }
-  if (autoTier !== 'fast' && autoTier !== 'ultrafast') {
-    throw new Error('autoTier must be fast or ultrafast.');
+  if (!isChoice(burst, choices.burst)) {
+    throw new Error('burst must be off, fast, or ultrafast.');
   }
+  const burstSeconds =
+    'burstSeconds' in value ? value.burstSeconds : defaults.burstSeconds;
   if (
-    typeof autoSeconds !== 'number' ||
-    !Number.isSafeInteger(autoSeconds) ||
-    autoSeconds <= 0
+    typeof burstSeconds !== 'number' ||
+    !Number.isSafeInteger(burstSeconds) ||
+    burstSeconds <= 0
   ) {
-    throw new Error('autoSeconds must be a positive whole number.');
+    throw new Error('burstSeconds must be a positive whole number.');
   }
   const models = 'models' in value ? readModels(value.models) : defaults.models;
-  return { mode, autoTier, autoSeconds, models };
+  return { speed, burst, burstSeconds, models };
 }
 
 export function serviceTier({
-  mode,
-  autoTier,
+  speed,
+  burst,
   models,
-  insideWindow,
   model,
-}: {
-  mode: Mode;
-  autoTier: Settings['autoTier'];
+}: Policy & {
   models: Settings['models'];
-  insideWindow: boolean;
   model: { provider: string; id: string } | undefined;
 }) {
   if (model?.provider !== 'openai' && model?.provider !== 'openai-codex') {
     return null;
   }
-  if (mode === 'off' || (mode === 'auto' && !insideWindow)) return null;
-  const tier = mode === 'auto' ? autoTier : mode;
+  if (speed === 'standard' && burst === 'off') return null;
+  const wantsUltrafast = speed === 'ultrafast' || burst === 'ultrafast';
   const maximum =
     models.get(`${model.provider}/${model.id}`) ?? builtInTier(model);
   if (maximum === 'off') return null;
-  return tier === 'ultrafast' && maximum === 'ultrafast'
-    ? 'ultrafast'
-    : 'priority';
+  return wantsUltrafast && maximum === 'ultrafast' ? 'ultrafast' : 'priority';
 }
 
 function readModels(value: unknown): Settings['models'] {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error('models must be an object keyed by provider/model.');
   }
-  const models = new Map<string, Exclude<Mode, 'auto'>>();
+  const models = new Map<string, Burst>();
   for (const [key, tier] of Object.entries(value)) {
     if (!/^openai(?:-codex)?\/[^\s*?]+$/u.test(key)) {
       throw new Error(
         `Invalid model key "${key}". Use an exact openai/model or openai-codex/model ID.`,
       );
     }
-    if (!isMode(tier) || tier === 'auto') {
+    if (!isChoice(tier, choices.burst)) {
       throw new Error(`models["${key}"] must be fast, ultrafast, or off.`);
     }
     models.set(key, tier);

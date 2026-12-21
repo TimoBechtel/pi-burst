@@ -8,183 +8,204 @@ import type {
 } from '@oh-my-pi/pi-coding-agent';
 
 import {
-  allModes,
+  choices,
   defaults,
-  isMode,
-  modeLabels,
+  isChoice,
   readSettings,
   serviceTier,
-  type Mode,
-  type Settings,
+  type Policy,
 } from './speed.ts';
 
 export const extensionKey = 'pi-burst';
-
 type BurstContext = PiContext | OmpContext;
-
 type BoostTier = NonNullable<ReturnType<typeof serviceTier>>;
+type RequestPayload = { model: unknown; service_tier?: unknown };
+const labels = {
+  standard: 'Standard',
+  off: 'Off',
+  fast: 'Fast',
+  ultrafast: 'Ultrafast',
+} as const;
 
-interface HostSpeedPolicy {
-  command: 'speed' | 'burst';
-  description: string;
-  modes?: readonly Mode[];
-  limitTier?: (
-    tier: BoostTier,
-    model: NonNullable<BurstContext['model']>,
-  ) => BoostTier | null;
-}
+type Host =
+  | { host: 'pi' }
+  | {
+      host: 'omp';
+      limitTier: (
+        tier: BoostTier,
+        model: NonNullable<BurstContext['model']>,
+        payload?: RequestPayload,
+      ) => BoostTier | null;
+    };
 
-export function registerBurst(
-  pi: Pi | Omp,
-  { command, description, modes = allModes, limitTier }: HostSpeedPolicy,
-) {
-  let settings = defaults;
-  let override: Mode | undefined;
-  let boostUntil = 0;
-  let footerTimer: NodeJS.Timeout | undefined;
+export class BurstChat {
+  private settings = defaults;
+  private overrides: Partial<Policy> = {};
+  private boostUntil = 0;
+  private footerTimer: NodeJS.Timeout | undefined;
 
-  function currentTier(model: BurstContext['model']) {
-    const tier = serviceTier({
-      mode: override ?? settings.mode,
-      autoTier: settings.autoTier,
-      models: settings.models,
-      insideWindow: performance.now() < boostUntil,
-      model,
+  constructor(
+    private readonly pi: Pi | Omp,
+    private readonly options: Host,
+  ) {
+    const commands =
+      options.host === 'pi'
+        ? (['speed', 'burst'] as const)
+        : (['burst'] as const);
+    const descriptions = {
+      speed: 'Set the speed between bursts',
+      burst: 'Set the burst speed',
+    };
+    for (const command of commands) {
+      pi.registerCommand(command, {
+        description: descriptions[command],
+        handler: (_args, ctx) => this.pick(command, ctx),
+      });
+    }
+    const [shortcut] = commands;
+    pi.registerShortcut('ctrl+alt+s', {
+      description: descriptions[shortcut],
+      handler: (ctx) => this.pick(shortcut, ctx),
     });
-    return tier !== null && model && limitTier ? limitTier(tier, model) : tier;
   }
 
-  function updateFooter(ctx: BurstContext) {
-    clearTimeout(footerTimer);
+  configure(value: unknown, ctx: BurstContext) {
+    try {
+      this.settings = readSettings(value);
+    } catch (error) {
+      ctx.ui.notify(
+        `pi-burst: ${String(error)} Defaulting to Standard without bursts.`,
+        'warning',
+      );
+      this.settings = { ...defaults, burst: 'off' };
+    }
+    this.restoreChat(undefined, ctx);
+  }
+
+  messageStart = (
+    { message }: { message: { role: string } },
+    ctx: BurstContext,
+  ) => {
+    // A queued follow-up can wait longer than the entire boost window.
+    if (message.role === 'user') {
+      this.boostUntil = performance.now() + this.settings.burstSeconds * 1000;
+      this.updateFooter(ctx);
+    }
+  };
+
+  shutdown = (_event: unknown, ctx: BurstContext) => {
+    clearTimeout(this.footerTimer);
+    if (ctx.hasUI) ctx.ui.setStatus(extensionKey, undefined);
+  };
+
+  request = ({ payload }: { payload: unknown }, { model }: BurstContext) => {
+    if (
+      !model ||
+      payload === null ||
+      typeof payload !== 'object' ||
+      !('model' in payload) ||
+      payload.model !== model.id
+    ) {
+      return;
+    }
+    const tier = this.currentTier(
+      model,
+      performance.now() < this.boostUntil,
+      payload,
+    );
+    return tier ? { ...payload, service_tier: tier } : undefined;
+  };
+
+  private currentTier(
+    model: BurstContext['model'],
+    insideWindow: boolean,
+    payload?: RequestPayload,
+  ) {
+    const tier = serviceTier({
+      speed:
+        this.options.host === 'pi'
+          ? (this.overrides.speed ?? this.settings.speed)
+          : 'standard',
+      burst: insideWindow
+        ? (this.overrides.burst ?? this.settings.burst)
+        : 'off',
+      models: this.settings.models,
+      model,
+    });
+    return this.options.host === 'omp' && tier && model
+      ? this.options.limitTier(tier, model, payload)
+      : tier;
+  }
+
+  updateFooter = (ctx: BurstContext) => {
+    clearTimeout(this.footerTimer);
     if (!ctx.hasUI) return;
-    const mode = override ?? settings.mode;
-    const tier = currentTier(ctx.model);
+    const remaining = this.boostUntil - performance.now();
+    const tier = this.currentTier(ctx.model, remaining > 0);
     if (tier === null) {
       ctx.ui.setStatus(extensionKey, undefined);
       return;
     }
+    const boosted =
+      remaining > 0 && tier !== this.currentTier(ctx.model, false);
     const speed = tier === 'priority' ? 'fast' : 'ultrafast';
-    ctx.ui.setStatus(extensionKey, mode === 'auto' ? `${speed} ⚡︎` : speed);
-    if (mode === 'auto') {
-      // Refresh even when Pi is still waiting for a long tool or response.
-      const delay = Math.min(
-        Math.ceil(boostUntil - performance.now()),
-        2_147_483_647,
-      );
-      footerTimer = setTimeout(updateFooter, delay, ctx).unref();
+    ctx.ui.setStatus(extensionKey, boosted ? `${speed} ⚡︎` : speed);
+    if (boosted) {
+      // Refresh even while waiting for a long tool or response.
+      this.footerTimer = setTimeout(
+        this.updateFooter,
+        Math.min(Math.ceil(remaining), 2_147_483_647),
+        ctx,
+      ).unref();
     }
-  }
-
-  function restoreChat(_event: unknown, ctx: BurstContext) {
-    override = savedMode(ctx, modes);
-    settle(ctx);
-  }
-
-  function settle(ctx: BurstContext) {
-    boostUntil = 0;
-    updateFooter(ctx);
-  }
-
-  async function pickSpeed(ctx: BurstContext) {
-    if (!ctx.hasUI) return;
-    const selected = await chooseMode(ctx, settings, modes, override);
-    if (selected === undefined || selected === override) return;
-    pi.appendEntry(extensionKey, selected);
-    override = selected ?? undefined;
-    updateFooter(ctx);
-  }
-
-  pi.registerCommand(command, {
-    description,
-    handler: (_args, ctx) => pickSpeed(ctx),
-  });
-  pi.registerShortcut('ctrl+alt+s', { description, handler: pickSpeed });
-
-  return {
-    configure(value: unknown, ctx: BurstContext) {
-      try {
-        settings = readSettings(value, modes);
-      } catch (error) {
-        ctx.ui.notify(
-          `pi-burst: ${String(error)} Defaulting to Off.`,
-          'warning',
-        );
-        settings = { ...defaults, mode: 'off' };
-      }
-      restoreChat(undefined, ctx);
-    },
-    restoreChat,
-    updateFooter,
-    messageStart: (
-      { message }: { message: { role: string } },
-      ctx: BurstContext,
-    ) => {
-      // A queued follow-up can wait longer than the entire boost window.
-      if (message.role === 'user') {
-        boostUntil = performance.now() + settings.autoSeconds * 1000;
-        updateFooter(ctx);
-      }
-    },
-    shutdown: (_event: unknown, ctx: BurstContext) => {
-      clearTimeout(footerTimer);
-      if (ctx.hasUI) ctx.ui.setStatus(extensionKey, undefined);
-    },
-    settle,
-    request: ({ payload }: { payload: unknown }, { model }: BurstContext) =>
-      boostPayload(payload, model, currentTier(model)),
   };
-}
 
-function boostPayload(
-  payload: unknown,
-  model: BurstContext['model'],
-  tier: BoostTier | null,
-) {
-  if (
-    tier === null ||
-    typeof payload !== 'object' ||
-    payload === null ||
-    !('model' in payload) ||
-    payload.model !== model?.id
-  ) {
-    return;
-  }
-  return { ...payload, service_tier: tier };
-}
+  restoreChat = (_event: unknown, ctx: BurstContext) => {
+    const entry = ctx.sessionManager
+      .getBranch()
+      .findLast(
+        (item) => item.type === 'custom' && item.customType === extensionKey,
+      );
+    const saved: unknown = entry?.type === 'custom' ? entry.data : undefined;
+    this.overrides = {};
+    if (saved !== null && typeof saved === 'object') {
+      if ('speed' in saved && isChoice(saved.speed, choices.speed)) {
+        this.overrides.speed = saved.speed;
+      }
+      if ('burst' in saved && isChoice(saved.burst, choices.burst)) {
+        this.overrides.burst = saved.burst;
+      }
+    }
+    this.settle(ctx);
+  };
 
-async function chooseMode(
-  ctx: BurstContext,
-  settings: Settings,
-  modes: readonly Mode[],
-  override?: Mode,
-) {
-  const descriptions = {
-    auto: `${modeLabels[settings.autoTier]} for ${settings.autoSeconds}s after each message`,
-    off: 'No boost',
-    fast: 'Always fast',
-    ultrafast: 'Ultrafast, or Fast on Fast-only models',
-  } satisfies Record<Mode, string>;
-  // Pi focuses the first row; keep the other modes in their usual order.
-  const options = new Map<string, Mode | null>();
-  for (const mode of new Set([override ?? settings.mode, ...modes])) {
-    options.set(modeLabels[mode].padEnd(11) + descriptions[mode], mode);
+  settle(ctx: BurstContext) {
+    this.boostUntil = 0;
+    this.updateFooter(ctx);
   }
-  if (override) {
-    options.set(`Use configured default (${modeLabels[settings.mode]})`, null);
-  }
-  const choice = await ctx.ui.select('Speed for this chat', [
-    ...options.keys(),
-  ]);
-  return choice === undefined ? undefined : options.get(choice);
-}
 
-function savedMode(ctx: BurstContext, modes: readonly Mode[]) {
-  const entry = ctx.sessionManager
-    .getBranch()
-    .findLast(
-      (item) => item.type === 'custom' && item.customType === extensionKey,
+  private async pick(command: keyof Policy, ctx: BurstContext) {
+    if (!ctx.hasUI) return;
+    const override = this.overrides[command];
+    const configured = this.settings[command];
+    const options = new Map<string, Policy[keyof Policy] | null>();
+    // Pi focuses the first row. Map preserves insertion order on duplicates.
+    for (const tier of [override ?? configured, ...choices[command]]) {
+      options.set(labels[tier], tier);
+    }
+    if (override) options.set(`Use default (${labels[configured]})`, null);
+
+    const selected = await ctx.ui.select(
+      command === 'speed' ? 'Speed' : 'Burst',
+      [...options.keys()],
     );
-  return entry?.type === 'custom' && isMode(entry.data, modes)
-    ? entry.data
-    : undefined;
+    if (selected === undefined) return;
+    const value = options.get(selected);
+    const { [command]: previous, ...otherOverrides } = this.overrides;
+    if (value === undefined || value === previous) return;
+    this.overrides =
+      value === null ? otherOverrides : { ...otherOverrides, [command]: value };
+    this.pi.appendEntry(extensionKey, this.overrides);
+    this.updateFooter(ctx);
+  }
 }

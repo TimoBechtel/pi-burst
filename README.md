@@ -4,7 +4,7 @@ A small extension for Pi and Oh My Pi that turns on fast/ultrafast for a short b
 
 That way, quick back-and-forth chats stay snappy without burning credits on long-running tasks. After the burst window (60s by default), requests drop back to normal speed.
 
-![Speed picker in Pi](speed-picker.png)
+![Burst picker in Pi](speed-picker.png)
 
 ## Installation
 
@@ -22,12 +22,12 @@ omp plugin install pi-burst
 
 ## Usage
 
-Once installed, `auto` mode is on by default. Whenever you send a message, `pi-burst` enables `fast` mode for 60 seconds and shows a small indicator in the footer while the boost is active.
+Once installed, bursts are on by default. Whenever you send a message, `pi-burst` enables `fast` mode for 60 seconds and shows a small indicator in the footer while the boost is active.
 
 To change the speed for the current chat, press `Ctrl+Alt+S` or run:
 
-- `/speed` in Pi (`Auto`, `Off`, `Fast`, `Ultrafast`)
-- `/burst` in Oh My Pi (`Auto`, `Off`)
+- `/speed` in Pi (`Standard`, `Fast`, `Ultrafast`)
+- `/burst` in Pi and Oh My Pi (`Off`, `Fast`, `Ultrafast`)
 
 If you pick `Ultrafast` on a model that only supports `Fast`, it automatically falls back to `Fast`.
 
@@ -40,18 +40,18 @@ Add a `pi-burst` block to `~/.pi/agent/settings.json` (global) or `.pi/settings.
 ```json
 {
   "pi-burst": {
-    "mode": "auto",
-    "autoTier": "fast",
-    "autoSeconds": 60
+    "speed": "standard",
+    "burst": "fast",
+    "burstSeconds": 60
   }
 }
 ```
 
 Available options:
 
-- `mode`: `auto` or `off` (Pi also supports `fast` and `ultrafast`)
-- `autoTier`: `fast` or `ultrafast` (which tier `auto` mode uses during the burst)
-- `autoSeconds`: how many seconds the burst lasts after each message (default: `60`)
+- `speed`: `standard`, `fast`, or `ultrafast` (Pi only; the speed between bursts)
+- `burst`: `off`, `fast`, or `ultrafast` (which tier to use during the burst)
+- `burstSeconds`: how many seconds the burst lasts after each message (default: `60`)
 - `models`: optional map to add, cap, or disable specific models, e.g. `{ "openai/my-model": "fast" }`. Keys must be exact `openai/...` or `openai-codex/...` model IDs, and values can be `fast`, `ultrafast`, or `off`.
 
 ### Oh My Pi
@@ -59,7 +59,7 @@ Available options:
 Change settings via the CLI, for example:
 
 ```sh
-omp plugin config set pi-burst autoSeconds 30
+omp plugin config set pi-burst burstSeconds 30
 ```
 
 For project-specific defaults, put the same `pi-burst` config under `settings` in `.omp/plugin-overrides.json`.

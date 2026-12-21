@@ -60,23 +60,16 @@
       "./omp.ts"
     ],
     "settings": {
-      "mode": {
+      "burst": {
         "type": "enum",
         "values": [
-          "auto",
-          "off"
-        ],
-        "default": "auto"
-      },
-      "autoTier": {
-        "type": "enum",
-        "values": [
+          "off",
           "fast",
           "ultrafast"
         ],
         "default": "fast"
       },
-      "autoSeconds": {
+      "burstSeconds": {
         "type": "number",
         "min": 1,
         "step": 1,
